@@ -1,6 +1,7 @@
 import configparser
 import getpass
 import os
+import sys
 
 import mysql.connector
 from mysql.connector import Error
@@ -32,7 +33,10 @@ def carregar_configuracao():
     if not config["user"]:
         config["user"] = input("Usuário do MySQL [root]: ").strip() or "root"
     if config["password"] is None:
-        config["password"] = getpass.getpass("Senha do MySQL: ")
+        if sys.stdin.isatty():
+            config["password"] = getpass.getpass("Senha do MySQL: ")
+        else:
+            config["password"] = input("Senha do MySQL: ")
 
     return config
 
@@ -101,5 +105,10 @@ def mensagem_de_erro(erro):
         1452: "O ID informado para a referência não existe.",
         1142: "Seu usuário do MySQL não tem permissão para esta operação.",
         1370: "Seu usuário do MySQL não tem permissão para esta operação.",
+        1044: "Seu usuário do MySQL não tem acesso ao banco informado (ou ele não existe).",
+        1045: "Usuário ou senha do MySQL incorretos.",
+        1049: "O banco clinica_medica não existe. Rode o script_completo.sql antes.",
+        2003: "Não foi possível falar com o servidor MySQL. Verifique se ele está ligado "
+              "e se o host e a porta estão corretos.",
     }
     return mensagens.get(erro.errno, f"Erro do MySQL ({erro.errno}): {erro.msg}")
