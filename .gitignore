@@ -21,3 +21,9 @@ dump*.sql
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Aplicação Python
+aplicacao/config.ini
+__pycache__/
+*.pyc
+.venv/
