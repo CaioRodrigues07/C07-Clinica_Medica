@@ -309,3 +309,81 @@ O script foi executado depois dos arquivos 01 a 06 e repetido, sem erro. Logado 
 - **Foram negados pelo MySQL (`command denied`):** apagar paciente; alterar prontuário; cadastrar médico; alterar especialidade; apagar a tabela `Consulta`; criar um usuário.
 
 O usuário `bruno_recepcao` também entrou com a role ativa.
+
+---
+
+## 3ª entrega: aplicação em Python
+
+Programa de terminal, em **Python**, que se conecta ao banco `clinica_medica` e permite gerenciar as 5 entidades por um menu interativo, sem escrever SQL. Ele usa o mesmo banco das entregas anteriores, criado pelo `script_completo.sql`, e aproveita os objetos da 2ª entrega: a procedure `agendar_consulta`, os triggers de horário, a view `vw_agenda_consultas` e a function `calcular_idade`.
+
+### Como rodar a aplicação
+
+1. Crie o banco rodando o `script_completo.sql` (ver *Como rodar*, acima).
+2. Instale o driver do MySQL para Python (Python 3.10 ou mais recente):
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. Informe o usuário e a senha do MySQL de uma destas formas:
+   - copie `aplicacao/config.exemplo.ini` para `aplicacao/config.ini` e preencha a senha. O `config.ini` está no `.gitignore`, então a senha não vai para o repositório;
+   - ou não crie o arquivo: o programa pergunta o usuário e a senha ao iniciar.
+4. Execute, de dentro da pasta do repositório:
+   ```bash
+   python aplicacao/main.py
+   ```
+
+Use o `root` ou outro usuário com permissão total no banco. Os usuários da role `recepcao` funcionam, mas o MySQL bloqueia as operações que a role não permite, como apagar pacientes, e o programa mostra a mensagem de permissão negada.
+
+### Menus
+
+```
+=== Clínica Médica ===          === Pacientes ===
+1. Especialidades               1. Listar todos
+2. Médicos                      2. Buscar por filtro
+3. Pacientes                    3. Cadastrar
+4. Prontuários                  4. Atualizar
+5. Consultas                    5. Remover (por ID)
+6. Relatórios (JOINs)           0. Voltar
+0. Sair
+```
+
+As 5 entidades têm o mesmo submenu. O menu *Relatórios* tem os 3 JOINs e a agenda completa.
+
+### Onde está cada requisito
+
+| Requisito | Como foi atendido |
+|---|---|
+| Menu interativo com CRUD | `main.py` mostra o menu principal; cada entidade tem as opções de listar, buscar, cadastrar, atualizar e remover (`crud.py`). |
+| Todas as 5 entidades gerenciáveis | Especialidade, Médico, Paciente, Prontuário e Consulta, definidas em `entidades.py`. |
+| Busca geral | *Listar todos* mostra todos os registros da entidade. |
+| Busca por filtro | *Buscar por filtro* deixa escolher o atributo: ID, nome, CRM, telefone, data, paciente, médico etc. Os filtros de texto procuram por parte do valor (`LIKE`). |
+| 3 JOINs (1:1, 1:N, N:M) | Menu *Relatórios*: Paciente + Prontuario (1:1), Especialidade + Medico com `LEFT JOIN` (1:N) e Paciente + Consulta + Medico (N:M). Um quarto relatório mostra a agenda pela view. |
+| UPDATE com ou sem filtro | *Atualizar* pergunta quais registros mudam: **um pelo ID**, **os que atendem a um filtro** ou **todos (sem filtro)**. Antes de gravar, mostra quantos registros serão alterados e pede confirmação. |
+| DELETE só com filtro | *Remover* aceita **somente o ID**, mostra o registro encontrado e pede confirmação antes de apagar. Não existe opção de remover vários de uma vez. |
+
+### Organização do código (`aplicacao/`)
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `main.py` | Ponto de entrada: conecta ao banco e mostra o menu principal. |
+| `conexao.py` | Lê a configuração, abre a conexão e executa os comandos (`consultar`, `executar`, `chamar_procedure`). Também traduz os erros do MySQL para mensagens em português. |
+| `entidades.py` | Descreve cada entidade: tabela, chave, campos que o usuário preenche e filtros disponíveis. |
+| `crud.py` | Operações genéricas de listar, buscar, cadastrar, atualizar e remover, que funcionam para qualquer entidade descrita em `entidades.py`. |
+| `relatorios.py` | Os JOINs e a consulta à view. |
+| `interface.py` | Leitura e validação do que o usuário digita (texto, número, datas em `dd/mm/aaaa`) e exibição dos resultados em tabela. |
+
+### Decisões de implementação
+
+- **Um CRUD genérico, configurado por entidade:** em vez de cinco cópias do mesmo código, cada entidade é descrita uma vez em `entidades.py`, e as mesmas funções de `crud.py` servem para todas. Para incluir uma entidade nova, basta descrevê-la.
+- **Parâmetros `%s` em todos os comandos:** os valores digitados nunca são colados no texto do SQL; o driver os envia separados. Isso evita erros com aspas e protege contra **SQL injection**.
+- **Consultas são agendadas pela procedure `agendar_consulta`**, que valida paciente, médico e data futura. Os triggers continuam barrando médico com duas consultas no mesmo horário, tanto no cadastro quanto na atualização.
+- **Erros do banco viram mensagens claras:** CRM ou especialidade repetidos, ID inexistente, remoção bloqueada pela chave estrangeira (por exemplo, um paciente que tem consultas), conflito de horário e falta de permissão.
+- **Transações:** cada alteração é confirmada com `commit` só se der certo; se o MySQL recusar, o programa faz `rollback`.
+- **Listagens mais legíveis:** médicos, prontuários e consultas mostram os nomes ligados (especialidade, paciente, médico) em vez de só IDs, e a lista de pacientes mostra a idade calculada pela function `calcular_idade`. Ao cadastrar algo que depende de outra tabela, o programa mostra a lista de IDs disponíveis.
+
+### Testes realizados
+
+Com o banco criado pelo `script_completo.sql`, o menu foi testado nas 5 entidades:
+
+- **Funcionaram:** listar todos; buscar por ID, por parte do nome, por CRM e por dia da consulta; cadastrar em todas as tabelas (inclusive prontuário com data padrão e consulta pela procedure); atualizar pelo ID, por filtro e todos os registros sem filtro; remover pelo ID; os 4 relatórios.
+- **Foram recusados com mensagem clara:** especialidade e CRM repetidos; data inválida (`31/02/2000`); remover paciente que tem consultas; consulta com data no passado; consulta em horário já ocupado pelo médico (no cadastro e na remarcação).
+- **Cancelamento:** responder `n` na confirmação não altera nada.
